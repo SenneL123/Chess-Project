@@ -1,54 +1,156 @@
+
+from pathlib import Path
+import sys
+import time
+
 import chess
-import numpy as np
-from material_utility import MaterialUtility
+import torch
+
 from fiveaichess.utilities.utility import Utility
 
-def fen_to_tensor(fen: str) -> np.ndarray:
-    board = chess.Board(fen)
-    tensor = np.zeros((18, 8, 8), dtype = np.float32)
 
-    piece_map = {
-        chess.PAWN: 0,
-        chess.KNIGHT: 1,
-        chess.BISHOP: 2,
-        chess.ROOK: 3,
-        chess.QUEEN: 4,
-        chess.KING: 5,
+# Projectpaden bepalen
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+SCRIPTS_DIR = BASE_DIR / "interface" / "scripts"
+
+MODEL_PATH = BASE_DIR / "data" / "chessnet.pth"
+
+# neural_network.py staat in interface/scripts
+sys.path.insert(0, str(SCRIPTS_DIR))
+
+from neural_network import ChessNet
+
+
+class NeuralNetworkUtility(Utility):
+
+    def __init__(self):
+
+        self.device = torch.device("cpu")
+
+        if not MODEL_PATH.exists():
+            raise FileNotFoundError(
+                f"Neural network model niet gevonden: {MODEL_PATH}"
+            )
+
+        self.model = ChessNet().to(self.device)
+
+        state_dict = torch.load(
+            MODEL_PATH,
+            map_location=self.device,
+            weights_only=True
+        )
+
+        self.model.load_state_dict(state_dict)
+
+        self.model.eval()
+
+        # Statistieken
+        self.evaluations = 0
+        self.total_inference_time = 0.0
+
+        print(
+            f"Neural network geladen: {MODEL_PATH}",
+            file=sys.stderr,
+            flush=True
+        )
+
+    def encode_board(self, board: chess.Board):
+
+        # 13 kanalen:
+        # 12 kanalen voor de schaakstukken
+        # 1 kanaal voor de speler die aan zet is
+
+        board_tensor = torch.zeros(
+            (13, 8, 8),
+            dtype=torch.float32
+        )
+
+        piece_channels = {
+            (chess.PAWN, chess.WHITE): 0,
+            (chess.KNIGHT, chess.WHITE): 1,
+            (chess.BISHOP, chess.WHITE): 2,
+            (chess.ROOK, chess.WHITE): 3,
+            (chess.QUEEN, chess.WHITE): 4,
+            (chess.KING, chess.WHITE): 5,
+
+            (chess.PAWN, chess.BLACK): 6,
+            (chess.KNIGHT, chess.BLACK): 7,
+            (chess.BISHOP, chess.BLACK): 8,
+            (chess.ROOK, chess.BLACK): 9,
+            (chess.QUEEN, chess.BLACK): 10,
+            (chess.KING, chess.BLACK): 11
         }
 
-    for square, piece in board.piece_map().items():
-        rank = chess.square_rank(square) # 0 tot 7 rijen
-        file = chess.square_file(square) # 0 tot 7 kolommen
-        channel = piece_map[piece.piece_type] + (0 if piece.color == chess.WHITE else 6)
-        tensor[channel, rank, file] = 1.0
+        for square, piece in board.piece_map().items():
 
-    # Channel 12: turn (1.0 for White, 0.0 for Black)
-    if board.turn == chess.WHITE:
-        tensor[12, :, :] = 1.0
+            row = 7 - chess.square_rank(square)
+            col = chess.square_file(square)
 
-    if board.has_kingside_castling_rights(chess.WHITE):
-        tensor[13, :, :] = 1.0
-    if board.has_queenside_castling_rights(chess.WHITE):
-        tensor[14, :, :] = 1.0
-    if board.has_kingside_castling_rights(chess.BLACK):
-        tensor[15, :, :] = 1.0
-    if board.has_queenside_castling_rights(chess.BLACK):
-        tensor[16, :, :] = 1.0
+            channel = piece_channels[
+                (piece.piece_type, piece.color)
+            ]
 
-    # Channel 17 
-    if board.ep_square is not None:
-        ep_rank = chess.square_rank(board.ep_square)
-        ep_file = chess.square_file(board.ep_square)
-        tensor[17, ep_rank, ep_file] = 1.0
+            board_tensor[channel, row, col] = 1.0
 
-    return tensor
-    
-class NeuralNetworkUtility(Utility):
-    def __init__(self) -> None:
-        super().__init__()
-        self.model = CNNNeuralNetwork()
-    
-    def board_value(self, board: Board) -> int:  
-        tensor = fen_to_tensor(str(board))
-        score = self.model.predict(tensor)
-        return int(score)
+        # Side-to-move kanaal
+        if board.turn == chess.WHITE:
+            board_tensor[12, :, :] = 1.0
+
+        return board_tensor.unsqueeze(0)
+
+    def board_value(self, board: chess.Board) -> float:
+
+        input_tensor = self.encode_board(board).to(self.device)
+
+        start_time = time.perf_counter()
+
+        with torch.inference_mode():
+            prediction = self.model(input_tensor)
+
+        elapsed = time.perf_counter() - start_time
+
+        self.evaluations += 1
+        self.total_inference_time += elapsed
+
+        # Output van het netwerk ligt tussen -1 en +1.
+        # Omzetten naar centipawn-achtige schaal.
+        value = prediction.item() * 1000
+
+        return value
+
+    def print_statistics(self):
+
+        average_time = (
+            self.total_inference_time / self.evaluations
+            if self.evaluations > 0
+            else 0
+        )
+
+        print(
+            "\n--- Neural Network Statistics ---",
+            file=sys.stderr
+        )
+
+        print(
+            f"Total evaluations: {self.evaluations}",
+            file=sys.stderr
+        )
+
+        print(
+            f"Total inference time: "
+            f"{self.total_inference_time * 1000:.3f} ms",
+            file=sys.stderr
+        )
+
+        print(
+            f"Average inference time: "
+            f"{average_time * 1000:.3f} ms",
+            file=sys.stderr
+        )
+
+        print(
+            "---------------------------------\n",
+            file=sys.stderr,
+            flush=True
+        )
