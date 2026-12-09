@@ -11,12 +11,12 @@ from pathlib import Path
 YEAR = random.randint(2015, 2025)
 MONTH = random.randint(1, 12)
 
-MAX_GAMES = 100000
-MAX_GAMES_TO_SCAN = 1_000_000
+MAX_GAMES = 5000
+MAX_GAMES_TO_SCAN = 50_000
 RANDOM_SEED = 42
 
 # Pad naar de data-map
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parents[2]
 DATA_DIR = BASE_DIR / "data"
 
 OUTPUT_PATH = DATA_DIR / "chess_positions.csv"
