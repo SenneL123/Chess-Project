@@ -108,16 +108,20 @@ def create_data_loaders():
     train_dataset = Subset(dataset, train_indices)
     test_dataset = Subset(dataset, test_indices)
 
+    print(f"Geladen rijen: {len(dataset):,} uit {len(game_numbers):,} unieke games")
+
     train_loader = DataLoader(
         train_dataset,
         batch_size=BATCH_SIZE,
-        shuffle=True
+        shuffle=True,
+        pin_memory=True
     )
 
     test_loader = DataLoader(
         test_dataset,
         batch_size=BATCH_SIZE,
-        shuffle=False
+        shuffle=False,
+        pin_memory=True
     )
 
     return train_loader, test_loader
