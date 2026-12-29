@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "5AI Chess Project"
 readme = "README.md"
 requires-python = ">=3.10"
-dependencies = ["python-chess"]
+dependencies = ["python-chess", "numpy", "torch"]
 
 [build-system]
 requires = ["setuptools>=61", "wheel"]

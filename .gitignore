@@ -1,0 +1,9 @@
+# Old versions, not part of the project
+_archief/
+
+# Settings of PyCharm
+.idea/
+
+# Too big for GitHub. Make them again with nn_1_data.py and nn_2_labels.py
+5AI-labs-chess-project/data/nn/positions.csv
+5AI-labs-chess-project/data/nn/labeled_positions.csv

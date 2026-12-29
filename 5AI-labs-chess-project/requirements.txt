@@ -1,1 +1,9 @@
+# Needed to play
 python-chess
+numpy
+torch
+
+# Only needed to create data and train again
+pandas
+requests
+zstandard
