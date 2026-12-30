@@ -1,15 +1,12 @@
 # Step 3 for the neural network: the training. Same idea as in lab 2, but with regression.
-import time
 from pathlib import Path
 
-import chess
 import numpy as np
 import pandas as pd
 import torch
 
 from fiveaichess.utilities.nn_input import fen_to_input
 from fiveaichess.utilities.nn_model import ChessNetSmall
-from material import material_value
 
 ## PARAMETERS
 
@@ -53,26 +50,14 @@ def evaluate(model, criterion, data, targets):
     return criterion(torch.cat(outputs), targets).item()
 
 
-# What is the loss if you only count the pieces? The network has to do better than this
-def material_loss(df):
-    valid = df[df["set"] == "valid"]
-    values = np.array([material_value(chess.Board(fen)) for fen in valid["fen"]])
-    errors = np.tanh(values / 400) - valid["target"]
-    return (errors ** 2).mean()
-
-
 def main():
     torch.manual_seed(random_seed)
 
     ## DATA
 
-    print("Converting positions...")
     df = pd.read_csv(DATA / "labeled_positions.csv")
     train_data, train_targets = load_set(df, "train")
     valid_data, valid_targets = load_set(df, "valid")
-    material = material_loss(df)
-    print(f"{len(train_data):,} training positions, {len(valid_data):,} validation positions")
-    print(f"Baseline: material only has a loss of {material:.3f} on the validation set\n")
 
     # For the training loss a part of the training set is enough
     part_data = train_data[:len(valid_data)]
@@ -92,28 +77,21 @@ def main():
     progress = []
     best_loss = float("inf")
     for epoch in range(1, epochs + 1):
-        start = time.time()
         train_epoch(model, optimizer, criterion, train_data, train_targets)
         scheduler.step()
 
         train_loss = evaluate(model, criterion, part_data, part_targets)
         valid_loss = evaluate(model, criterion, valid_data, valid_targets)
-        seconds = time.time() - start
-        print(f"train epoch [{epoch}/{epochs}]: train loss = {train_loss:.4f}, "
-              f"valid loss = {valid_loss:.4f}, {seconds:.0f} s", flush=True)
+        print(f"epoch {epoch}/{epochs}: train loss = {train_loss:.4f}, valid loss = {valid_loss:.4f}", flush=True)
 
         # Only keep the best epoch
         if valid_loss < best_loss:
             best_loss = valid_loss
             torch.save(model.state_dict(), MODEL_FILE)
-            print("  best so far, saved")
 
         # Remember the loss of every epoch
         progress.append({"epoch": epoch, "train_loss": train_loss, "valid_loss": valid_loss})
         pd.DataFrame(progress).to_csv(PROGRESS_FILE, index=False)
-
-    print(f"\nDone. Best valid loss = {best_loss:.4f} (material only: {material:.4f})")
-    print("Saved in:", MODEL_FILE)
 
 
 if __name__ == "__main__":

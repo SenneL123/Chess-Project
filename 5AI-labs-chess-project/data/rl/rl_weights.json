@@ -1,11 +1,11 @@
 {
-  "bias": 0.2663,
-  "unrest": 0.0019,
-  "check": 0.0153,
-  "capture": 0.0298,
-  "line-length": -0.0933,
+  "bias": 0.5861,
+  "unrest": 0.0458,
+  "check": 0.0661,
+  "capture": 0.0614,
+  "line-length": -0.071,
   "is-best-move": 0.0238,
-  "behind-best": -0.0315,
-  "time-used": -0.1468,
-  "best-line-length": -0.3329
+  "behind-best": -0.0592,
+  "time-used": -0.3388,
+  "best-line-length": -0.797
 }

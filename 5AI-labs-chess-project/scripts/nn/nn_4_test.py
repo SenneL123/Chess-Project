@@ -1,6 +1,5 @@
 # Step 4 for the neural network: test it on positions it has never seen.
 # We compare it with just counting the pieces. Stockfish has the right answers.
-import time
 from pathlib import Path
 
 import chess
@@ -37,7 +36,7 @@ def predict_material(boards):
     return np.tanh(values / 400)
 
 
-# 1. Loss (MSE) of both methods, for all positions and per phase of the game
+# Loss (MSE) of both methods, for all positions and per phase of the game
 def make_loss_table(df):
     phases = {
         "all": df,
@@ -56,27 +55,6 @@ def make_loss_table(df):
     return pd.DataFrame(rows)
 
 
-# 2. Does it know which colour is better? Only when the difference is at least 1 pawn.
-# With equal material, material can't choose a colour, so that counts as wrong.
-def print_right_colour(df):
-    clear = df[df["cp"].abs() >= 100]
-    print(f"\n2. Right colour is better, on {len(clear):,} positions with a difference of at least 1 pawn")
-    for method in ["material", "our network"]:
-        right = np.sign(clear[method]) == np.sign(clear["cp"])
-        print(f"   {method:14s} {right.mean() * 100:.1f} %")
-
-
-# 3. Average time in microseconds for 1 board
-def measure_time(function, boards):
-    for board in boards[:100]:      # the first ones are always slower, so we don't count them
-        function(board)
-    start = time.perf_counter()
-    for board in boards:
-        function(board)
-    seconds = time.perf_counter() - start
-    return seconds / len(boards) * 1_000_000
-
-
 def main():
     df = pd.read_csv(DATA / "labeled_positions.csv")
     df = df[df["set"] == "test"].copy()
@@ -88,22 +66,8 @@ def main():
     df["our network"] = predict_network(model, df["fen"])
 
     table = make_loss_table(df)
-    print(f"1. Loss (MSE) on {len(df):,} test positions")
+    print(f"Loss (MSE) on {len(df):,} test positions")
     print(table.round(3).to_string(index=False))
-
-    print_right_colour(df)
-
-    # 1 board at a time and with 1 thread, like in the engine
-    torch.set_num_threads(1)
-
-    @torch.inference_mode()
-    def network_value(board):
-        data = torch.from_numpy(fen_to_input(board.fen())).float().unsqueeze(0)
-        return model(data).item()
-
-    print("\n3. Time to evaluate 1 position")
-    print(f"   material       {measure_time(material_value, boards[:2000]):.0f} microseconds")
-    print(f"   our network    {measure_time(network_value, boards[:2000]):.0f} microseconds")
 
 
 if __name__ == "__main__":

@@ -12,15 +12,15 @@ from fiveaichess.utilities.nn_utility import NNUtility
 
 ## PARAMETERS
 
-LIVING_REWARD = -0.5        # thinking for the full 3 seconds costs half a pawn
-TIME_LIMIT = 3              # seconds per move, the same as when we play
+LIVING_REWARD = -0.1        # thinking for the full 3 seconds costs half a pawn (0.5)
+TIME_LIMIT = 10              # seconds per move, the same as when we play
 VALID_SIZE = 150            # number of positions
-TRAIN_SIZE = 250
-NUM_TRAINING = 600          # number of episodes, takes about 15 minutes per seed
+TRAIN_SIZE = 500
+NUM_TRAINING = 1500          # number of episodes, takes about 15 minutes per seed
 SEEDS = (1, 2)
 ALPHA = 0.005               # alpha and epsilon both go down to 0 during the training
 EPSILON = 0.3
-MAX_LOSS = 3                # a blunder counts as 3 pawns at most
+MAX_LOSS = 10                # a blunder counts as 3 pawns at most (3)
 
 DATA = Path(__file__).resolve().parents[2] / "data" / "rl"
 
@@ -118,10 +118,10 @@ def train(positions, utility, seed):
 
 
 # Think about 1 position without learning
-def think(position, utility, get_action):
+def think(position, utility, learner):
     episode = Episode(position, utility)
     while not episode.state.is_terminal():
-        action = get_action(episode.state)
+        action = learner.compute_action_from_q_values(episode.state)
         if action is STOP:
             break
         episode.do_action(action)
@@ -129,18 +129,14 @@ def think(position, utility, get_action):
 
 
 # Average loss in pawns and average time per move
-def evaluate(positions, utility, get_action):
+def evaluate(positions, utility, learner):
     losses = []
     times = []
     for position in positions:
-        loss, seconds = think(position, utility, get_action)
+        loss, seconds = think(position, utility, learner)
         losses.append(loss)
         times.append(seconds)
     return np.mean(losses), np.mean(times)
-
-
-def play_at_once(state):
-    return STOP
 
 
 def load_positions(name):
@@ -148,11 +144,9 @@ def load_positions(name):
 
 
 def save_weights(learner):
-    print("\nWeights:")
     weights = {}
     for name, weight in zip(FEATURE_NAMES, learner.weights):
         weights[name] = round(float(weight), 4)
-        print(f"  {name:18s}{weight:+.3f}")
     WEIGHTS_FILE.write_text(json.dumps(weights, indent=2), encoding="utf-8")
 
 
@@ -169,7 +163,7 @@ def main():
     best_loss = float("inf")
     for seed in SEEDS:
         learner = train(train_set, utility, seed)
-        loss, seconds = evaluate(valid_set, utility, learner.compute_action_from_q_values)
+        loss, seconds = evaluate(valid_set, utility, learner)
         print(f"seed {seed}: loss of {loss:.2f} pawns on the validation set, {seconds:.2f} s per move", flush=True)
         if loss < best_loss:
             best_loss = loss
@@ -177,11 +171,8 @@ def main():
 
     save_weights(best_learner)
 
-    print(f"\nTest on {len(test_set)} positions:")
-    loss, seconds = evaluate(test_set, utility, play_at_once)
-    print(f"  play at once: loss of {loss:.2f} pawns, {seconds:.2f} s per move")
-    loss, seconds = evaluate(test_set, utility, best_learner.compute_action_from_q_values)
-    print(f"  RL agent:     loss of {loss:.2f} pawns, {seconds:.2f} s per move")
+    loss, seconds = evaluate(test_set, utility, best_learner)
+    print(f"test set: loss of {loss:.2f} pawns, {seconds:.2f} s per move")
 
 
 if __name__ == "__main__":

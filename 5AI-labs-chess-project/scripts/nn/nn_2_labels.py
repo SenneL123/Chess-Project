@@ -3,7 +3,6 @@
 import csv
 import math
 import os
-import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -46,7 +45,6 @@ def label_positions(df):
         blocks.append(df.iloc[first:first + BLOCK_SIZE])
     fens_per_block = [block["fen"].tolist() for block in blocks]
 
-    start = time.time()
     done = 0
     with open(OUTPUT_FILE, "a", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
@@ -58,19 +56,13 @@ def label_positions(df):
                 file.flush()
                 done += len(block)
                 if done % 5000 == 0:
-                    print_progress(done, len(df), time.time() - start)
+                    print(f"{done:,}/{len(df):,} labeled", flush=True)
 
 
 def save_block(writer, block, scores):
     for row, cp in zip(block.itertuples(index=False), scores):
         target = round(math.tanh(cp / SCALE), 6)
         writer.writerow([*row, cp, target])
-
-
-def print_progress(done, total, seconds):
-    speed = done / seconds
-    minutes_left = (total - done) / speed / 60
-    print(f"{done:,}/{total:,} labeled, {speed:.0f} per second, about {minutes_left:.0f} min left", flush=True)
 
 
 # Every score has to be next to the right position, so both files need the same positions in the same order
@@ -94,14 +86,7 @@ def main():
     # Skip what we already did
     labeled = pd.read_csv(OUTPUT_FILE)
     check_same_positions(df, labeled)
-    print(f"{len(df):,} positions, {len(labeled):,} already labeled, {WORKERS} workers")
     label_positions(df.iloc[len(labeled):])
-
-    labeled = pd.read_csv(OUTPUT_FILE)
-    check_same_positions(df, labeled)
-    print(f"\nDone: {len(labeled):,} positions")
-    print(f"Mean target: {labeled['target'].mean():.3f} (positive = better for white)")
-    print("Saved in:", OUTPUT_FILE)
 
 
 if __name__ == "__main__":

@@ -115,20 +115,9 @@ def collect_positions():
 
 
 def main():
-    print("Reading from:", URL)
     df = collect_positions()
     OUTPUT_FILE.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(OUTPUT_FILE, index=False)
-
-    print(f"\n{len(df):,} positions from {df['game'].nunique():,} games")
-    print("\nPer set:")
-    print(df["set"].value_counts().to_string())
-
-    # Quick check: do we have enough of every phase of the game?
-    few = (df["pieces"] <= 6).mean() * 100
-    many = (df["pieces"] >= 12).mean() * 100
-    print(f"\n0-6 pieces: {few:.1f} %, 7-11 pieces: {100 - few - many:.1f} %, 12+ pieces: {many:.1f} %")
-    print("\nSaved in:", OUTPUT_FILE)
 
 
 if __name__ == "__main__":
