@@ -20,6 +20,9 @@ batch_size = 256
 learning_rate = 1e-3
 weight_decay = 1e-4                 # keeps the weights small, against overfitting
 
+# The graphics card (GPU) is a lot faster, but not every computer has one
+device = "cuda" if torch.cuda.is_available() else "cpu"
+
 DATA = Path(__file__).resolve().parents[2] / "data" / "nn"
 MODEL_FILE = DATA / "chessnet_small.pth"
 PROGRESS_FILE = DATA / "train_progress.csv"
@@ -28,8 +31,10 @@ PROGRESS_FILE = DATA / "train_progress.csv"
 # Everything goes into memory once. That is a lot faster than converting the FENs again in every epoch
 def load_set(df, set_name):
     subset = df[df["set"] == set_name]
-    inputs = [fen_to_input(fen) for fen in subset["fen"]]
-    data = torch.from_numpy(np.stack(inputs))
+    inputs = np.zeros((len(subset), 13, 8, 8), dtype=np.uint8)
+    for i, fen in enumerate(subset["fen"]):
+        inputs[i] = fen_to_input(fen)
+    data = torch.from_numpy(inputs)
     targets = torch.tensor(subset["target"].to_numpy(), dtype=torch.float32).unsqueeze(1)
     return data, targets
 
@@ -39,8 +44,10 @@ def train_epoch(model, optimizer, criterion, data, targets):
     # Shuffle all positions and cut them into batches, like the DataLoader did in lab 2
     for batch in torch.randperm(len(data)).split(batch_size):
         optimizer.zero_grad()                       # Zero the gradients
-        outputs = model(data[batch].float())        # Forward pass through the model
-        loss = criterion(outputs, targets[batch])   # Compute the loss
+        batch_data = data[batch].to(device).float()
+        batch_targets = targets[batch].to(device)
+        outputs = model(batch_data)                 # Forward pass through the model
+        loss = criterion(outputs, batch_targets)    # Compute the loss
         loss.backward()                             # Backpropagate the gradients
         optimizer.step()                            # Update the model parameters
 
@@ -49,7 +56,7 @@ def train_epoch(model, optimizer, criterion, data, targets):
 @torch.no_grad()
 def evaluate(model, criterion, data, targets):
     model.eval()                    # dropout off
-    outputs = [model(batch.float()) for batch in data.split(1000)]
+    outputs = [model(batch.to(device).float()).cpu() for batch in data.split(1000)]
     return criterion(torch.cat(outputs), targets).item()
 
 
@@ -80,7 +87,8 @@ def main():
 
     ## MODEL DEFINITION
 
-    model = ChessNetSmall()
+    print("Training on:", device)
+    model = ChessNetSmall().to(device)
     criterion = torch.nn.MSELoss()
     optimizer = torch.optim.Adam(model.parameters(), lr=learning_rate, weight_decay=weight_decay)
     # Big steps in the beginning, small steps at the end. With a fixed learning rate our loss
