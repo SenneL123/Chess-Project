@@ -1,7 +1,9 @@
 import chess
 from chess import Board, Move
-
 from fiveaichess.agents.agent import Agent
+
+DEPTH = 2
+MATE_SCORE = 100_000
 
 class RedBull(Agent):
 
@@ -20,7 +22,7 @@ class RedBull(Agent):
 
         for move in list_moves:
             board.push(move)
-            evaluated_move = self.utility.board_value(board)
+            evaluated_move = self.minimax(board, DEPTH - 1)
             if evaluated_move*sign > best_score:
                 best_score = evaluated_move*sign
                 best_move = move
@@ -28,5 +30,34 @@ class RedBull(Agent):
 
         return best_move
 
+    def minimax(self, board: Board, depth: int):
+        if board.is_checkmate():
+            if board.turn == chess.WHITE:
+                return -(MATE_SCORE + depth)
+            return (MATE_SCORE + depth)
 
+        if board.is_game_over():
+            return 0
 
+        if depth == 0:
+            return self.utility.board_value(board)
+
+        if board.turn == chess.WHITE:
+            best_score = float('-inf')
+            for move in list(board.legal_moves):
+                board.push(move)
+                evaluated_move = self.minimax(board, depth - 1)
+                if evaluated_move > best_score:
+                    best_score = evaluated_move
+                board.pop()
+            return best_score
+
+        else:
+            best_score = float('inf')
+            for move in list(board.legal_moves):
+                board.push(move)
+                evaluated_move = self.minimax(board, depth - 1)
+                if evaluated_move < best_score:
+                    best_score = evaluated_move
+                board.pop()
+            return best_score
