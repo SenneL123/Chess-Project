@@ -22,3 +22,9 @@ class MaterialUtility(Utility):
             else:
                 score -= PIECE_VALUES[piece.piece_type]
         return score
+
+    def board_values(self, boards):
+        scores = []
+        for board in boards:
+            scores.append(self.board_value(board))
+        return scores

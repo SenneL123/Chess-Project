@@ -22,6 +22,9 @@ class Node:
         self.finished = False
 
     def expand(self, board,utility):
+        boards = []
+        children_without_score = []
+
         for move in list(board.legal_moves):
             child = Node(move, self)
             if board.is_capture(move) or board.gives_check(move) or move.promotion is not None:
@@ -29,10 +32,18 @@ class Node:
             board.push(move)
             if board.is_game_over():
                 child.interesting = False
-                child.finished = False
-            child.score = get_score(board, utility)
+                child.finished = True
+                child.score = get_score(board, utility)
+            else:
+                boards.append(board.copy(stack=False))
+                children_without_score.append(child)
             board.pop()
             self.children.append(child)
+
+        if boards:
+            scores = utility.board_values(boards)
+            for child,score in zip(children_without_score,scores):
+                child.score = score
 
     def update_scores(self, white_to_move):
         node = self
